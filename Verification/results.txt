@@ -1,0 +1,40 @@
+Xcode 27.2 — iPhone 18 Pro Simulator, iOS 27.2
+Test Case '-[MetRunnerUITests.DeskTests testRehearsal]' passed (37.277 seconds).
+Test Case '-[MetRunnerUITests.DeskTests testPartPlayback]' passed (36.113 seconds).
+PASS save, reopen, export, import 
+PASS audio running, output Speaker 
+PASS pause 
+PASS resume with muted pulse 
+PASS mid-measure ramp start 
+PASS silent beat visible in set 
+PASS spoken + click 8 count 
+PASS stop in count-in 
+PASS end of Part 1 
+PASS Advance to Part 2 at 7/8, quarter = 168 
+PASS free time 
+PASS free time re-entry 
+PASS stop in wait 
+PASS synthetic route loss Output changed. Check the output and press Play to restart.
+PASS synthetic interruption Audio interrupted. Check the output and press Play to restart.
+PASS finished 
+
+iPhone Release (unsigned)
+** BUILD SUCCEEDED **
+
+Offline PCM and score checks
+PASS score, split, pickup, marching pulse, relative tempo, 3+2+2, invalid import
+PASS quick metronome, two loops with Accents only on and off match Drumline audio
+PASS Drumline default, 28 exact WAV matches in 7/8, loop, separate subdivision gain
+PASS Afterglow 7/8 at quarter = 168, 60000 frames/bar, 3+2+2, loop and scaled part entry
+PASS mixed-meter set, beat 3 accent, mute, mid-accel and rit, cross-set PCM timestamps
+PASS both cue types, silent holds, immediate and 8-count re-entry at scaled destination BPM
+PASS spoken samples, count on loop, pause, resume, visual mute, stop
+60 min PCM: 32880 events, max absolute error 0.49635037779808044 frames
+PASS jump, original loop boundary, free time overrides lead-in
+PASS appended measures, prior bars unchanged, split measures, 3+2+2, no copied cues or tempo marks
+PASS count pattern persistence, silent spoken counts, Accent on muted beats and subdivisions, start/loop/cue count-ins unchanged
+PASS customized spoken-only off, normal and accented counts
+PASS part-local measure numbers, split bars, clipped ranges and independent click inheritance
+PASS old shows, last subdivision, part stop and advance, gapless continue, range end, loop and coincident cues
+PASS Part 1 default, measure/set positions, long sets, duplicate names, off, clicks, accents, override and count-in flashes
+PASS set starts within measures, measure starts within sets, split bar, pickup, part reset and duplicate names
