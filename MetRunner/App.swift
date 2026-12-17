@@ -71,6 +71,7 @@ struct Desk: View {
     @State private var score = Score(.sample)
     @State private var expanded = Set<UUID>()
     @State private var panel: Panel?
+    @State private var showingAbout = false
     @State private var accentAll = false
     @State private var quickAccents = false
     @AppStorage(Desk.optionsKey + "-bySet") private var bySet = false
@@ -159,6 +160,21 @@ struct Desk: View {
         edit({ $0.movements[m].sets[s].parts = parts }, onSaved: {
             undoMeasureChange = { edit { $0.movements[m].sets[s].parts = previous } }
         })
+    }
+
+    @State private var draggedMeasure: UUID?
+    @State private var measureDropTarget: UUID?
+    private static let measureDragType = "com.rithvik.MetRunner.measure"
+
+    private func moveMeasure(_ source: UUID, to target: UUID, in setID: UUID, showID: UUID) {
+        guard source != target, show.id == showID, panel == nil, confirm == nil,
+              !readingImport, audio.rep == nil,
+              let m = show.movements.firstIndex(where: { $0.sets.contains { $0.id == setID } }),
+              let s = show.movements[m].sets.firstIndex(where: { $0.id == setID }) else { return }
+        let parts = show.movements[m].sets[s].parts
+        guard let from = parts.firstIndex(where: { $0.id == source }),
+              let to = parts.firstIndex(where: { $0.id == target }) else { return }
+        changeMeasures(m, s) { $0.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to) }
     }
 
     private func add(_ item: Show) {
@@ -272,19 +288,17 @@ struct Desk: View {
 
     private var top: some View {
         HStack(spacing: 6) {
-            HStack(alignment: .bottom, spacing: 3) {
-                ForEach([12,18,25,14], id: \.self) { h in
-                    Rectangle().fill(Color.turf).frame(width: 3, height: CGFloat(h))
-                }
-            }.padding(.trailing, 4).accessibilityHidden(true)
-            Text("MetRunner").font(.custom("HelveticaNeue-Bold",size: 20,relativeTo: .title3)).tracking(-0.65)
+            Button { panel = .library } label: {
+                HStack(spacing: 6) {
+                    HStack(alignment: .bottom, spacing: 3) {
+                        ForEach([12,18,25,14], id: \.self) { h in
+                            Rectangle().fill(Color.turf).frame(width: 3, height: CGFloat(h))
+                        }
+                    }.padding(.trailing, 4).accessibilityHidden(true)
+                    Text("MetRunner").font(.custom("HelveticaNeue-Bold",size: 20,relativeTo: .title3)).tracking(-0.65)
+                }.frame(minHeight: 44).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityLabel("Saved shows")
             Spacer()
-            Button { panel = .newShow } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "plus")
-                    Text("New show")
-                }.font(.subheadline.bold()).foregroundStyle(Color.turf).frame(minHeight: 44)
-            }.accessibilityLabel("New show")
             Button { panel = .quick } label: { Image(systemName: "metronome").frame(width: 44,height: 44) }
                 .accessibilityLabel("Quick metronome")
             Button { panel = .settings } label: { Image(systemName: "slider.horizontal.3").frame(width: 44,height: 44) }
@@ -443,18 +457,19 @@ struct Desk: View {
             let target = p.target.map { " → \($0) in \(p.beat.length)" } ?? ""
             return "Beat \(p.number) · \(Int(p.bpm.rounded()))\(target)"
         }.joined(separator: "   ")
+        let showID = show.id
         let offset = measureSwipe?.id == part.id ? measureSwipe?.offset ?? 0 : 0
         return VStack(spacing: 0) {
             HStack(spacing: 0) {
                 Button { play(span.lowerBound..<score.pulses.count) } label: {
                     Image(systemName: "play.fill").font(.system(size: 13))
                         .frame(width: 44,height: 44).contentShape(Rectangle())
-                }.accessibilityLabel("Play Part \(m+1) measure \(pulse.measure) from beat \(part.first)")
+                }.accessibilityLabel("Play Part \(m+1) measure \(pulse.measureNumbers) from beat \(part.first)")
                     .padding(.trailing, 8)
                 Button { panel = .part(m,s,i) } label: {
                     VStack(alignment: .leading, spacing: 5) {
                         HStack(spacing: 7) {
-                            Text("m. \(pulse.measure)").foregroundStyle(.secondary).frame(minWidth: 42,alignment: .leading)
+                            Text(pulse.measureLabel).foregroundStyle(.secondary).frame(minWidth: 42,alignment: .leading)
                             Text(part.meter.label).bold()
                             if part.beats.count <= 8 {
                                 HStack(spacing: 3) {
@@ -506,7 +521,34 @@ struct Desk: View {
                     )
                 Button { panel = .part(m,s,i) } label: {
                     Image(systemName: "ellipsis").frame(width: 44, height: 44)
-                }.accessibilityLabel("Measure \(pulse.measure) options").foregroundStyle(.secondary)
+                        .contentShape(Rectangle())
+                }.accessibilityLabel("Measure \(pulse.measureNumbers) options").foregroundStyle(.secondary)
+                    .accessibilityHint(drill.parts.count > 1 ? "Double-tap to edit. Move actions reorder this measure." : "")
+                    .accessibilityActions {
+                        if i > 0 {
+                            Button("Move up") { moveMeasure(part.id, to: drill.parts[i - 1].id, in: drill.id, showID: showID) }
+                        }
+                        if i + 1 < drill.parts.count {
+                            Button("Move down") { moveMeasure(part.id, to: drill.parts[i + 1].id, in: drill.id, showID: showID) }
+                        }
+                    }
+                    .onDrag {
+                        let provider = NSItemProvider()
+                        if drill.parts.count > 1 {
+                            draggedMeasure = part.id
+                            provider.registerDataRepresentation(forTypeIdentifier: Self.measureDragType, visibility: .ownProcess) { completion in
+                                completion(Data(part.id.uuidString.utf8), nil)
+                                return nil
+                            }
+                        }
+                        return provider
+                    } preview: {
+                        Text("\(pulse.measureLabel)  ·  \(part.meter.label)")
+                            .font(.subheadline.bold().monospacedDigit())
+                            .padding(14)
+                            .foregroundStyle(Color.ink)
+                            .background(Color.turf, in: RoundedRectangle(cornerRadius: 10))
+                    }
             }.font(.subheadline.monospacedDigit())
                 .background(Color.ink)
                 .offset(x: offset)
@@ -519,6 +561,27 @@ struct Desk: View {
                 }
                 .clipped()
             Divider().padding(.leading,52)
+        }
+        .overlay(alignment: (drill.parts.firstIndex { $0.id == draggedMeasure } ?? i) < i ? .bottom : .top) {
+            if measureDropTarget == part.id, draggedMeasure != part.id,
+               drill.parts.contains(where: { $0.id == draggedMeasure }) {
+                Rectangle().fill(Color.turf).frame(height: 2).padding(.leading, 52)
+                    .allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
+        .contentShape(Rectangle())
+        .onDrop(of: [Self.measureDragType], isTargeted: Binding(get: { measureDropTarget == part.id }, set: { targeted in
+            if targeted { measureDropTarget = part.id }
+            else if measureDropTarget == part.id { measureDropTarget = nil }
+        })) { providers in
+            guard let provider = providers.first else { return false }
+            _ = provider.loadDataRepresentation(forTypeIdentifier: Self.measureDragType) { data, _ in
+                guard let data, let source = UUID(uuidString: String(decoding: data, as: UTF8.self)) else { return }
+                Task { @MainActor in
+                    moveMeasure(source, to: part.id, in: drill.id, showID: showID)
+                }
+            }
+            return true
         }
     }
 
@@ -596,6 +659,14 @@ struct Desk: View {
                         sample.id = UUID()
                         add(sample)
                     }
+                    Section {
+                        Button("About", systemImage: "info.circle") { showingAbout = true }
+                    }
+                }
+                .alert("MetRunner", isPresented: $showingAbout) {
+                    Button("OK", role: .cancel) {}
+                } message: {
+                    Text("Beta v0.2\n\nCreated by Rithvik Akasam\n\nOffline rehearsal metronome for marching band and drum corps.")
                 }
             }
         case .newShow:
@@ -627,35 +698,16 @@ struct Desk: View {
             PartForm(part: part, adding: index == nil, splitMeasure: index != nil && score.isSplitMeasure(part.id),
                      delete: index.flatMap { i in
                          parts.count > 1 ? { changeMeasures(m, s) { $0.remove(at: i) } } : nil
-                     }) { new, copies in
+                     }) { new in
                 edit { value in
-                    var list = [new]
-                    for _ in 1..<copies { list.append(new.copy()) }
-                    let i = index ?? parts.count
-                    value.movements[m].sets[s].parts.replaceSubrange(i..<(index == nil ? i : i+1), with: list)
+                    if let index {
+                        value.movements[m].sets[s].parts[index] = new
+                    } else {
+                        value.movements[m].sets[s].parts.append(new)
+                    }
                 }
             } actions: {
                 if let i = index {
-                    if parts.count > 1 {
-                        Section("Reorder measures") {
-                            ForEach(parts) { measure in
-                                let pulse = score.pulses[score.spans[measure.id]!.lowerBound]
-                                HStack {
-                                    Text("m. \(pulse.measure)")
-                                    Text(measure.meter.label).foregroundStyle(.secondary)
-                                    if measure.beats.count != measure.meter.pulses {
-                                        Text("Beats \(measure.first)–\(measure.last)").foregroundStyle(.secondary)
-                                    }
-                                    if measure.id == part.id {
-                                        Spacer()
-                                        Image(systemName: "pencil").accessibilityLabel("Current measure")
-                                    }
-                                }
-                            }.onMove { source, destination in
-                                changeMeasures(m, s) { $0.move(fromOffsets: source, toOffset: destination) }
-                            }
-                        }
-                    }
                     Section {
                         Button("Duplicate", systemImage: "plus.square.on.square") {
                             edit { $0.movements[m].sets[s].parts.insert(part.copy(), at: i + 1) }

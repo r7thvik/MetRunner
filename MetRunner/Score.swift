@@ -55,6 +55,8 @@ struct Part: Codable, Identifiable {
     var id = UUID()
     var meter: Meter
     var first = 1
+    var countedMeasures: Int?
+    var measureCount: Int { countedMeasures ?? 1 }
     var beats: [Beat]
     var last: Int { first + beats.count - 1 }
     init(_ meter: Meter = Meter(), accents: [Int] = [1]) {
@@ -118,9 +120,9 @@ struct Show: Codable, Identifiable {
         release.beats[0].change = .ramp
         release.beats[0].target = 108
         release.beats[0].length = 4
-        return Show(name: "Afterglow", movements: [
-            Movement(name: "First light", sets: [opening, turn, push]),
-            Movement(name: "Refraction", sets: [
+        return Show(name: "SAMPLE", movements: [
+            Movement(name: "Part 1", sets: [opening, turn, push]),
+            Movement(name: "Part 2", sets: [
                 Drill(name: "Set 4 → 5", parts: [seven, seven.copy()]),
                 Drill(name: "Set 5 → 6", parts: [release, Part(), Part()])
             ])
@@ -141,7 +143,7 @@ struct Show: Codable, Identifiable {
                     size += p.beats.count
                     guard size <= 60000, ids.insert(p.id).inserted, (1...16).contains(t.top),
                           [2,4,8,16].contains(t.bottom), t.units.contains(t.unit), (1...8).contains(t.divisions),
-                          (1...t.pulses).contains(p.first), !p.beats.isEmpty, p.last <= t.pulses else { throw Invalid.score }
+                          (1...16).contains(p.measureCount), (1...t.pulses).contains(p.first), !p.beats.isEmpty, p.last <= t.pulses else { throw Invalid.score }
                     for b in p.beats {
                         guard (20...320).contains(b.bpm), (20...320).contains(b.target), (-300...300).contains(b.delta),
                               (1...1024).contains(b.length), (0...8).contains(b.reentry) else { throw Invalid.score }
@@ -162,13 +164,16 @@ struct Pulse {
     let setID: UUID
     let set: String
     let measure: Int
+    let lastMeasure: Int
     let number: Int
     let meter: Meter
     let beat: Beat
     let bpm: Double
     let target: Int?
     var stopAfterPart: Int?
-    var location: String { "Part \(part) · m. \(measure) · beat \(number)" }
+    var measureNumbers: String { measure == lastMeasure ? "\(measure)" : "\(measure)–\(lastMeasure)" }
+    var measureLabel: String { (measure == lastMeasure ? "m. " : "mm. ") + measureNumbers }
+    var location: String { "Part \(part) · \(measureLabel) · beat \(number)" }
 }
 
 struct Score {
@@ -190,8 +195,9 @@ struct Score {
                 for part in drill.parts {
                     let pos = pulses.count
                     if previous?.meter.top != part.meter.top || previous?.meter.bottom != part.meter.bottom ||
-                        previous?.meter.unit != part.meter.unit || previous?.last != part.first - 1 {
-                        measure += 1
+                        previous?.meter.unit != part.meter.unit || previous?.measureCount != part.measureCount ||
+                        previous?.last != part.first - 1 {
+                        measure += previous?.measureCount ?? 1
                         measureStarts[drill.id, default: []].append(pos - first + 1)
                     }
                     for (offset, beat) in part.beats.enumerated() {
@@ -208,7 +214,8 @@ struct Score {
                             if beat.explicitStart { tempo = Double(beat.bpm) }
                             ramp = (tempo, beat.target, beat.length, 0)
                         }
-                        pulses.append(Pulse(part: index + 1, setID: drill.id, set: drill.name, measure: measure, number: part.first + offset,
+                        pulses.append(Pulse(part: index + 1, setID: drill.id, set: drill.name, measure: measure,
+                                            lastMeasure: measure + part.measureCount - 1, number: part.first + offset,
                                             meter: part.meter, beat: beat, bpm: tempo, target: ramp?.target))
                         if var r = ramp {
                             r.elapsed += 1
@@ -278,7 +285,7 @@ struct Score {
     func summary(_ id: UUID) -> String {
         guard let range = spans[id], let last = range.last else { return "" }
         let a = pulses[range.lowerBound], b = pulses[last]
-        let mm = a.measure == b.measure ? "m. \(a.measure)" : "mm. \(a.measure)–\(b.measure)"
+        let mm = a.measure == b.lastMeasure ? "m. \(a.measure)" : "mm. \(a.measure)–\(b.lastMeasure)"
         return "\(range.count) \(range.count == 1 ? "count" : "counts")  ·  \(mm)"
     }
 }

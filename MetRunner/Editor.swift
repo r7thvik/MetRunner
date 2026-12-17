@@ -230,11 +230,11 @@ struct PartForm<Actions: View>: View {
     let adding: Bool
     let splitMeasure: Bool
     var delete: (() -> Void)?
-    var save: (Part,Int) -> Void
+    var save: (Part) -> Void
     @ViewBuilder var actions: () -> Actions
     @State private var confirmingDelete = false
-    @State private var copies = 1
     @State private var selected = 0
+    @State private var gradual = false
     @State private var removed = [Int:Beat]()
     private var meter: Meter { part.meter }
 
@@ -242,6 +242,9 @@ struct PartForm<Actions: View>: View {
         for (offset,b) in part.beats.enumerated() { removed[part.first+offset] = b }
         part.first = first
         part.beats = (first...last).map { removed[$0] ?? Beat(stress: $0 == 1 ? .accent : .regular) }
+        for i in part.beats.indices where part.beats[i].change == .ramp {
+            part.beats[i].length = min(part.beats[i].length, part.beats.count - i)
+        }
         selected = min(selected,part.beats.count-1)
     }
     private func meterBinding<T>(_ key: WritableKeyPath<Meter,T>) -> Binding<T> {
@@ -255,13 +258,6 @@ struct PartForm<Actions: View>: View {
         Sheet(title: adding ? "Add measures" : "Edit measure") {
             Form {
                 actions()
-                if delete != nil {
-                    Section {
-                        Button("Delete measure", systemImage: "trash", role: .destructive) {
-                            confirmingDelete = true
-                        }
-                    }
-                }
                 Section("Clicks") {
                     ClickSquares(name: "Beat", first: part.first, count: part.beats.count,
                                  stress: { part.beats[$0].stress }) { i in
@@ -294,27 +290,42 @@ struct PartForm<Actions: View>: View {
                     Stepper("Subdivisions   ×\(meter.divisions)",value: $part.meter.divisions,in: 1...8)
                 }
                 Section {
-                    Stepper("First beat   \(part.first)",value: Binding(get: { part.first },set: { resize($0,max($0,part.last)) }), in: 1...meter.pulses)
-                    Stepper("Last beat   \(part.last)",value: Binding(get: { part.last },set: { resize(part.first,$0) }), in: part.first...meter.pulses)
-                    Stepper("Measures   ×\(copies)",value: $copies,in: 1...128)
-                } header: { Text("\(part.beats.count * copies) drill counts") }
-                if part.beats.indices.contains(selected) {
-                    Section("Tempo & cues") {
-                        Picker("Edit beat",selection: $selected) {
-                            ForEach(part.beats.indices,id: \.self) { i in
-                                let b = part.beats[i]
-                                let change = b.change == .inherit ? "" : " · " + b.change.rawValue
-                                let cue = b.cue == .none ? "" : " · " + b.cue.rawValue
-                                Text("\(i+part.first)\(change)\(cue)").tag(i)
-                            }
+                    Stepper("Counts as measures   \(part.measureCount)", value: Binding(get: { part.measureCount },
+                            set: { part.countedMeasures = $0 == 1 ? nil : $0 }), in: 1...16)
+                        .disabled(splitMeasure)
+                }
+                let index = gradual ? selected : 0
+                BeatForm(number: part.first + index, maxRampLength: part.beats.count - index, gradual: gradual, beat: $part.beats[index]) {
+                    Picker("Tempo mode", selection: $gradual) {
+                        Text("Fixed").tag(false)
+                        Text("Gradual").tag(true)
+                    }.pickerStyle(.segmented)
+                    if gradual {
+                        LabeledContent("Edit beat", value: "\(part.first + selected)")
+                        if part.beats.count > 1 {
+                            Slider(value: Binding(get: { Double(selected) }, set: { selected = Int($0) }),
+                                   in: 0...Double(part.beats.count - 1), step: 1)
+                                .accessibilityLabel("Edit beat")
+                                .accessibilityValue("\(part.first + selected)")
                         }
                     }
-                    BeatForm(number: part.first+selected,beat: Binding(get: { part.beats[min(selected,part.beats.count-1)] },
-                                                                      set: { part.beats[selected] = $0 }))
+                }.id(index)
+                if delete != nil {
+                    Section {
+                        Button(role: .destructive) { confirmingDelete = true } label: {
+                            Label("Delete measure", systemImage: "trash")
+                                .foregroundStyle(.red)
+                        }.tint(.red)
+                    }
                 }
             }
-            .environment(\.editMode, .constant(adding ? .inactive : .active))
-            .toolbar { Button("Save") { save(part,copies) } }
+            .onAppear {
+                if let ramp = part.beats.firstIndex(where: { $0.change == .ramp }) {
+                    gradual = true
+                    selected = ramp
+                }
+            }
+            .toolbar { Button("Save") { save(part) } }
             .alert("Are you sure you want to delete this measure?", isPresented: $confirmingDelete) {
                 Button("Cancel", role: .cancel) {}
                 Button("Delete", role: .destructive) { delete?() }
@@ -323,33 +334,111 @@ struct PartForm<Actions: View>: View {
     }
 }
 
-struct BeatForm: View {
+private struct BeatForm<Mode: View>: View {
     let number: Int
+    let maxRampLength: Int
+    let gradual: Bool
     @Binding var beat: Beat
+    @ViewBuilder var mode: () -> Mode
+
+    private func rampValue(_ key: WritableKeyPath<Beat, Int>, explicitStart: Bool = false) -> Binding<Int> {
+        Binding(get: { beat[keyPath: key] }, set: { value in
+            if beat.change != .ramp || explicitStart { beat.explicitStart = true }
+            beat.change = .ramp
+            beat[keyPath: key] = value
+            beat.length = min(beat.length, maxRampLength)
+        })
+    }
+
     var body: some View {
-        Section("Beat \(number)") {
-            Picker("Tempo",selection: $beat.change) {
-                ForEach(Change.allCases,id: \.self) { Text($0.rawValue) }
+        Section("Tempo") {
+            mode()
+            if gradual {
+                TempoEntry(label: "Start BPM", value: rampValue(\.bpm, explicitStart: true))
+                if beat.change == .ramp {
+                    Toggle("Inherit start tempo", isOn: Binding(get: { !beat.explicitStart },
+                                                               set: { beat.explicitStart = !$0 }))
+                }
+                TempoEntry(label: "End BPM", value: rampValue(\.target))
+                let length = min(beat.length, maxRampLength)
+                Stepper("Length   \(length) beats",
+                        value: Binding(get: { length }, set: { rampValue(\.length).wrappedValue = $0 }),
+                        in: 1...maxRampLength)
+                if beat.change == .ramp && beat.length > maxRampLength {
+                    Button("Shorten \(beat.length)-beat ramp to \(maxRampLength) beats") {
+                        rampValue(\.length).wrappedValue = maxRampLength
+                    }
+                }
+                if beat.change != .ramp {
+                    Button("Apply gradual tempo") { rampValue(\.target).wrappedValue = beat.target }
+                } else {
+                    Button("Clear gradual tempo") { beat.change = .inherit }
+                }
+            } else {
+                Picker("Tempo behavior", selection: $beat.change) {
+                    Text("Inherit").tag(Change.inherit)
+                    Text("Set BPM").tag(Change.set)
+                    Text("Relative").tag(Change.shift)
+                    if beat.change == .ramp { Text("Gradual").tag(Change.ramp) }
+                }
+                if beat.change == .shift {
+                    TempoEntry(label: "BPM change", value: $beat.delta, relative: true)
+                } else {
+                    TempoEntry(label: "BPM", value: Binding(get: { beat.bpm }, set: {
+                        beat.bpm = $0
+                        beat.change = .set
+                    }))
+                }
             }
-            if beat.change == .ramp { Toggle("Set starting BPM",isOn: $beat.explicitStart) }
-            if beat.change == .set || (beat.change == .ramp && beat.explicitStart) {
-                TempoDial(label: beat.change == .ramp ? "Start BPM" : "BPM", value: $beat.bpm)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Cue on beat \(number)").font(.subheadline)
+                Picker("Cue", selection: $beat.cue) {
+                    ForEach(Cue.allCases,id: \.self) { Text($0.rawValue) }
+                }.pickerStyle(.segmented)
             }
-            if beat.change == .shift {
-                TempoDial(label: "BPM change", value: $beat.delta, relative: true)
-            }
-            if beat.change == .ramp {
-                TempoDial(label: "End BPM", value: $beat.target)
-                Stepper("Length   \(beat.length) beats",value: $beat.length,in: 1...1024)
-            }
-        }
-        Section {
-            Picker("Cue",selection: $beat.cue) {
-                ForEach(Cue.allCases,id: \.self) { Text($0.rawValue) }
-            }.pickerStyle(.segmented)
             if beat.cue != .none {
                 Stepper("Re-entry   \(beat.reentry == 0 ? "Immediate" : "\(beat.reentry) in")",value: $beat.reentry,in: 0...8)
             }
-        } header: { Text("Cue on beat \(number)") }
+        }
+    }
+}
+
+private struct TempoEntry: View {
+    let label: String
+    @Binding var value: Int
+    var relative = false
+    @State private var showingDial = false
+    @State private var draft: String?
+    @FocusState private var typing: Bool
+
+    var body: some View {
+        HStack {
+            Button(label, systemImage: "dial.medium") {
+                typing = false
+                showingDial = true
+            }.buttonStyle(.borderless)
+            Spacer()
+            TextField(label, text: Binding(get: { draft ?? String(value) }, set: { text in
+                draft = text
+                if let number = Int(text), (relative ? -300...300 : 20...320).contains(number) {
+                    value = number
+                }
+            }))
+            .keyboardType(.numbersAndPunctuation)
+            .submitLabel(.done)
+            .onSubmit { typing = false }
+            .focused($typing)
+            .onChange(of: typing) { if !typing { draft = nil } }
+            .font(.body.monospacedDigit())
+            .multilineTextAlignment(.trailing)
+            .foregroundStyle(Color.turf)
+            .frame(minWidth: 60, maxWidth: 90, minHeight: 44)
+        }
+        .sheet(isPresented: $showingDial) {
+            Sheet(title: label) {
+                TempoDial(label: label, value: $value, relative: relative, large: true)
+            }
+            .presentationDetents([.medium])
+        }
     }
 }

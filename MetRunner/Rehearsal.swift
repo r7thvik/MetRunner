@@ -63,7 +63,7 @@ struct PositionPicker: View {
         })) {
             ForEach(bars, id: \.lowerBound) { range in
                 let p = score.pulses[range.lowerBound]
-                Text("Part \(p.part) · m. \(p.measure)").tag(range.lowerBound)
+                Text("Part \(p.part) · \(p.measureLabel)").tag(range.lowerBound)
             }
         }.pickerStyle(.navigationLink)
         Picker("Beat", selection: $index) {
@@ -251,19 +251,20 @@ struct Tower: View {
     private var next: String {
         if endedPart != nil {
             let destination = rep.score.pulses[d.index+1]
-            return "Next  ·  \(destination.set)  ·  m. \(destination.measure)  ·  \(destination.meter.label)  ·  \(Int((destination.bpm*rep.options.scale).rounded())) BPM"
+            return "Next  ·  \(destination.set)  ·  \(destination.measureLabel)  ·  \(destination.meter.label)  ·  \(Int((destination.bpm*rep.options.scale).rounded())) BPM"
         }
         let i = rep.score.changes.first { $0 > d.index && $0 < rep.end }
         guard let i else { return rep.options.loop ? "Next  ·  Loop to \(rep.score.pulses[rep.first].location)" : "Through \(rep.score.pulses[rep.end-1].location)" }
         let p = rep.score.pulses[i]
         let target = p.target.map { " → \(Int((Double($0)*rep.options.scale).rounded()))" } ?? ""
         let destination = p.part == pulse.part ? "Next" : "Part \(p.part)"
-        return "\(destination)  ·  m. \(p.measure) b. \(p.number)   \(p.meter.label)   \(Int((p.bpm*rep.options.scale).rounded()))\(target) BPM"
+        return "\(destination)  ·  \(p.measureLabel) b. \(p.number)   \(p.meter.label)   \(Int((p.bpm*rep.options.scale).rounded()))\(target) BPM"
     }
     var body: some View {
         let beats = rep.beats(d, bySet: bySet)
         let flash: Color? = audio.paused ? nil : beats.flash.map {
-            switch $0 {
+            if d.count > 0 { return Color(red: 0.35, green: 0.68, blue: 1) }
+            return switch $0 {
             case .accent: .turf
             case .regular: .white
             case .mute: Color(white: 0.61)
@@ -307,9 +308,9 @@ struct Tower: View {
                     if !audio.paused { audio.pause() }
                     jumping = true
                 } label: {
-                    stat("MEASURE ▾", "\(pulse.measure)")
+                    stat("MEASURE ▾", pulse.measureNumbers)
                 }.disabled(d.waiting || audio.preparing)
-                    .accessibilityLabel("Measure \(pulse.measure), jump to beat")
+                    .accessibilityLabel("Measure \(pulse.measureNumbers), jump to beat")
                 stat("METER",pulse.meter.label)
                 stat("♩ BPM",String(format: "%.0f",pulse.bpm*rep.options.scale))
             }

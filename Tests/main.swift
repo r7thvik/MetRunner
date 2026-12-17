@@ -2,6 +2,7 @@ import Foundation
 
 let rate = 48000.0
 let sample = Show.sample
+precondition(sample.name == "SAMPLE" && sample.movements.map(\.name) == ["Part 1", "Part 2"])
 let score = Score(try sample.validated())
 let parts = sample.movements[0].sets
 precondition(score.spans[parts[0].id] == 0..<17 && score.pulses[16].meter.label == "5/4")
@@ -40,6 +41,26 @@ do {
     try Data("invalid JSON".utf8).write(to: file)
     precondition((try? Library.imported(file)) == nil)
     print("PASS JSON export, import, and malformed file rejection")
+}
+
+do {
+    var combined = Part(Meter(top: 8))
+    combined.countedMeasures = 2
+    combined.beats[0].change = .ramp
+    combined.beats[0].target = 180
+    let drill = Drill(name: "Combined", parts: Array(0..<4).map { _ in Part() } + [combined, Part()])
+    let (left, right) = drill.split(at: 4, offset: 4, name: "Split")
+    var show = Show()
+    show.movements[0].sets = [left, right]
+    let score = Score(try show.validated())
+    precondition(score.pulses[16..<24].allSatisfy { $0.measureLabel == "mm. 5–6" })
+    precondition(score.pulses[24].measureLabel == "m. 7" && score.pulses[24].bpm == 180)
+    precondition(score.summary(right.id) == "8 counts  ·  mm. 5–7")
+    precondition(score.bars(in: 16..<28) == [16..<24, 24..<28])
+    let decoded = try JSONDecoder().decode(Show.self, from: JSONEncoder().encode(show))
+    let restored = Score(try decoded.validated())
+    precondition(restored.pulses[24].measure == 7)
+    print("PASS combined measure numbering, split, tempo and persistence")
 }
 
 func make(_ score: Score,_ range: Range<Int>,_ o: Options = Options(count: 0), words: [[Float]] = []) -> Transport {
@@ -112,7 +133,7 @@ entry.requestAdvance(for: entry.display)
 let lead = pcm(entry,21430)
 let leadHits = lead.indices.filter { lead[$0] != 0 && ($0 == 0 || lead[$0-1] == 0) }
 precondition(leadHits == [0,10714,21429] && entry.display.count == 0 && entry.display.index == 27)
-print("PASS Afterglow 7/8 at quarter = 168, 60000 frames/bar, 3+2+2, loop and scaled part entry")
+print("PASS SAMPLE 7/8 at quarter = 168, 60000 frames/bar, 3+2+2, loop and scaled part entry")
 
 let mid = make(score,19..<21)
 let midPCM = pcm(mid,20001)
@@ -352,6 +373,13 @@ precondition(visual.beats(snapshot,bySet: true) == (2,4,.regular))
 visual.options.cycleCount(1)
 visual.options.cycleCount(1)
 precondition(visual.beats(snapshot,bySet: true).flash == .mute)
+let countIn = try Transport(Rep(score: score, range: 0..<1, options: Options(count: 2)), rate: rate)
+_ = pcm(countIn, 5_039)
+precondition(countIn.display.count == 1 && countIn.display.flash)
+_ = pcm(countIn, 1)
+precondition(countIn.display.count == 1 && !countIn.display.flash)
+_ = pcm(countIn, 19_472)
+precondition(countIn.display.count == 2 && countIn.display.flash)
 let offRep = Rep(score: score,range: 20..<21,options: Options(count:0))
 let offClock = try Transport(offRep,rate:rate)
 precondition(silence(pcm(offClock, 512)))

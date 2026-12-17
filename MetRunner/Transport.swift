@@ -248,7 +248,9 @@ final class Transport {
             else if p.beat.stress != .mute { sound = sub > 0 ? 2 : (p.beat.stress == .accent ? 1 : 0) }
             deadline += p.beat.cue == .fermata ? duration : duration / Double(p.meter.divisions)
         }
-        if sub == 0 { flashUntil = frame + Int(min(rate * 0.105, duration * 0.52)) }
+        if state.count > 0 || sub == 0 {
+            flashUntil = frame + Int(min(rate * 0.105, duration * 0.52))
+        }
     }
 
     func render(_ buffer: UnsafeMutableBufferPointer<Float>) {

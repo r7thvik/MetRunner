@@ -2,6 +2,32 @@ import XCTest
 
 final class DeskTests: XCTestCase {
     @MainActor
+    func testTempoModesAndEntry() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["MR_TRIAL"] = UUID().uuidString
+        app.launch()
+        app.buttons["Add measures"].tap()
+        let fixed = app.buttons["Fixed"].firstMatch
+        for _ in 0..<4 where !fixed.isHittable { app.swipeUp() }
+        XCTAssertTrue(fixed.isHittable)
+        XCTAssertFalse(app.sliders["Edit beat"].exists)
+
+        let bpm = app.textFields["BPM"].firstMatch
+        bpm.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
+        bpm.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3) + "180")
+        XCTAssertEqual(bpm.value as? String, "180")
+        app.buttons["BPM"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Decrease BPM"].waitForExistence(timeout: 5))
+        app.buttons["Close"].firstMatch.tap()
+
+        app.buttons["Gradual"].firstMatch.tap()
+        XCTAssertTrue(app.sliders["Edit beat"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textFields["Start BPM"].exists)
+        XCTAssertTrue(app.textFields["End BPM"].exists)
+    }
+
+    @MainActor
     func testMeasureDuplicateAndSwipeDeleteUndo() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -53,14 +79,11 @@ final class DeskTests: XCTestCase {
         app.launchEnvironment["MR_TRIAL"] = UUID().uuidString
         app.launch()
 
-        let options = app.buttons["Measure 4 options"]
-        XCTAssertTrue(options.waitForExistence(timeout: 5))
-        options.tap()
-        let handles = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Reorder"))
-        let first = handles.element(boundBy: 0)
-        let last = handles.element(boundBy: 3)
-        XCTAssertTrue(last.waitForExistence(timeout: 5), app.debugDescription)
+        let first = app.buttons["Measure 1 options"]
+        let last = app.buttons["measure-4-1"]
+        XCTAssertTrue(last.waitForExistence(timeout: 5))
         first.press(forDuration: 0.7, thenDragTo: last, withVelocity: .slow, thenHoldForDuration: 0.3)
+        XCTAssertFalse(app.navigationBars["Edit measure"].exists)
 
         let undo = app.buttons["Undo measure change"]
         XCTAssertTrue(undo.waitForExistence(timeout: 5))
@@ -188,6 +211,9 @@ final class DeskTests: XCTestCase {
         shot.lifetime = .keepAlways
         add(shot)
         tap("Close")
+        XCTAssertFalse(app.buttons["New show"].exists)
+        tap("Saved shows")
+        XCTAssertTrue(app.buttons["SAMPLE"].waitForExistence(timeout: 5))
         tap("New show")
         let name = app.textFields["Name"]
         XCTAssertTrue(name.waitForExistence(timeout: 3))
@@ -216,7 +242,7 @@ final class DeskTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["121"].exists)
         tap("Stop")
         tap("Exhibition")
-        tap("Afterglow")
+        tap("SAMPLE")
         XCTAssertTrue(app.buttons["Play Part 1 measure 4 from beat 1"].waitForExistence(timeout: 4))
     }
 
