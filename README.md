@@ -1,4 +1,6 @@
-# MetRunner
+# MetRunner beta v0.1
+
+by Rithvik Akasam
 
 A native SwiftUI rehearsal metronome for iPhone, iOS 18 or later. No packages, accounts or network connection required.
 
