@@ -26,7 +26,7 @@ See [Design language](DESIGN-LANGUAGE.md) for the visual and interaction rules.
 
 ## Rehearse
 
-- The editable **Afterglow** sample opens on first launch. **Set 1 → 2** has 17 counts. **Set 3 → 4** starts at m. 5 beat 3, accented at 144 BPM during a 120→156 ramp. Part 1 ends after m. 6. Measure numbers restart at 1 in each part. Part 2 begins with two measures of 7/8 grouped 3+2+2. At ♩ = 168 each eighth-note click is 178.57 ms apart and each bar lasts 1.25 seconds. Free time precedes Part 2, m. 3.
+- The editable sample show opens on first launch. **Set 1 → 2** has 17 counts. **Set 3 → 4** starts at m. 5 beat 3, accented at 144 BPM during a 120→156 ramp. Part 1 ends after m. 6. Measure numbers restart at 1 in each part. Part 2 begins with two measures of 7/8 grouped 3+2+2. At ♩ = 168 each eighth-note click is 178.57 ms apart and each bar lasts 1.25 seconds. Free time precedes Part 2, m. 3.
 - Tap a set name or its play button to start from that set. Expand the set and tap the triangle beside any measure to start there. For split measures, each triangle starts on the first beat of its fragment. For a single set, open its menu and choose **Play this set only**.
 - Each part defaults to **Stop**. At **End of Part 1**, tap **Advance to Part 2** to resume. To play straight through, tap **Stop** beside the part name and choose **Continue**. The show saves this choice for each part. Written cues still apply.
 - Open **Loop** to choose an inclusive range by part, set, measure and beat. Leave looping off for one pass. Tap the measure number during playback to jump within the rep. Closing the picker resumes playback.
