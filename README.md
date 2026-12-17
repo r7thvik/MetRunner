@@ -11,7 +11,7 @@ A native SwiftUI rehearsal metronome for iPhone, iOS 18 or later. No packages, a
 
 If Xcode reports missing types such as `Audio`, `Score`, or `Library`, open the top-level `MetRunner.xcodeproj` from the full project folder. The app target compiles the Swift files in `MetRunner/` together. Select the shared **MetRunner** scheme, then use **Product → Clean Build Folder** and build again.
 
-See [Design language](DESIGN-LANGUAGE.md) for the visual and interaction rules.
+
 
 ## Click sound
 
