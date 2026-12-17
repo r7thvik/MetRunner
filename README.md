@@ -1,4 +1,4 @@
-# MetRunner beta v0.1
+# MetRunner beta v0.2
 
 by Rithvik Akasam
 
